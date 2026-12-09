@@ -33,29 +33,40 @@ function mapProduct(row: ProductRow): Product {
   }
 }
 
+export interface ListProductsOptions {
+  cooperativeId?: string
+  includeInactive?: boolean
+}
+
 /**
- * Lists active products, optionally filtered by cooperative.
+ * Lists products, optionally filtered by cooperative and including inactive items when allowed.
  */
-export async function listActiveProducts(
-  cooperativeId?: string,
+export async function listProducts(
+  options: ListProductsOptions = {},
 ): Promise<Product[]> {
-  if (cooperativeId) {
-    const result = await query<ProductRow>(
-      `SELECT id, cooperative_id, name, description, price, stock, active, created_at
-       FROM products
-       WHERE active = TRUE AND cooperative_id = $1
-       ORDER BY created_at ASC, id ASC`,
-      [cooperativeId],
-    )
-    return result.rows.map(mapProduct)
+  const conditions: string[] = []
+  const params: unknown[] = []
+
+  if (!options.includeInactive) {
+    conditions.push('active = TRUE')
   }
+
+  if (options.cooperativeId) {
+    params.push(options.cooperativeId)
+    conditions.push(`cooperative_id = $${params.length}`)
+  }
+
+  const whereClause =
+    conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
 
   const result = await query<ProductRow>(
     `SELECT id, cooperative_id, name, description, price, stock, active, created_at
      FROM products
-     WHERE active = TRUE
+     ${whereClause}
      ORDER BY created_at ASC, id ASC`,
+    params,
   )
+
   return result.rows.map(mapProduct)
 }
 

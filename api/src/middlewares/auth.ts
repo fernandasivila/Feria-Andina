@@ -37,18 +37,11 @@ function extractUserId(req: Request): string | null {
   return null
 }
 
-/**
- * Loads the authenticated user from `Authorization: Bearer <userId>` or `x-user-id`.
- */
-export async function authenticate(
-  req: Request,
-  _res: Response,
-  next: NextFunction,
-): Promise<void> {
-  const userId = extractUserId(req)
-
-  if (!userId || !isValidUuid(userId)) {
-    throw new HttpError(401, UNAUTHORIZED_MESSAGE)
+async function findAuthenticatedUser(
+  userId: string,
+): Promise<AuthenticatedUser | null> {
+  if (!isValidUuid(userId)) {
+    return null
   }
 
   const result = await query<UserRow>(
@@ -61,17 +54,62 @@ export async function authenticate(
 
   const row = result.rows[0]
   if (!row) {
-    throw new HttpError(401, UNAUTHORIZED_MESSAGE)
+    return null
   }
 
-  req.user = {
+  return {
     id: row.id,
     name: row.name,
     email: row.email,
     role: row.role,
     cooperativeId: row.cooperative_id,
   }
+}
 
+/**
+ * Loads the authenticated user from `Authorization: Bearer <userId>` or `x-user-id`.
+ */
+export async function authenticate(
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+): Promise<void> {
+  const userId = extractUserId(req)
+
+  if (!userId) {
+    throw new HttpError(401, UNAUTHORIZED_MESSAGE)
+  }
+
+  const user = await findAuthenticatedUser(userId)
+  if (!user) {
+    throw new HttpError(401, UNAUTHORIZED_MESSAGE)
+  }
+
+  req.user = user
+  next()
+}
+
+/**
+ * Optionally loads `req.user` when credentials are present; leaves it undefined otherwise.
+ */
+export async function authenticateOptional(
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+): Promise<void> {
+  const userId = extractUserId(req)
+
+  if (!userId) {
+    next()
+    return
+  }
+
+  const user = await findAuthenticatedUser(userId)
+  if (!user) {
+    throw new HttpError(401, UNAUTHORIZED_MESSAGE)
+  }
+
+  req.user = user
   next()
 }
 

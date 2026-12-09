@@ -182,6 +182,15 @@ function runMockSql(
     }
   }
 
+  if (normalized.includes('FROM products WHERE cooperative_id = $1')) {
+    const cooperativeId = String(params[0])
+    return {
+      rows: currentState.products
+        .filter((p) => p.cooperative_id === cooperativeId)
+        .map((p) => ({ ...p })),
+    }
+  }
+
   if (normalized.includes('FROM products WHERE active = TRUE ORDER BY')) {
     return {
       rows: currentState.products
@@ -455,16 +464,65 @@ describe('Feria Andina API (RF1 - RF5)', () => {
     expect(notFoundRes.body).toEqual({ error: 'Usuario no encontrado' })
   })
 
-  it('GET /products lists only active products of the requested cooperative', async () => {
-    const listRes = await request(app)
+  it('GET /products lists only active products for buyers/public, and includes inactive for owning cooperative', async () => {
+    const publicListRes = await request(app)
       .get('/products')
       .query({ cooperativeId: COOP_1 })
 
-    expect(listRes.status).toBe(200)
-    expect(listRes.body.products).toHaveLength(2)
+    expect(publicListRes.status).toBe(200)
+    expect(publicListRes.body.products).toHaveLength(2)
     expect(
-      listRes.body.products.every((p: { active: boolean }) => p.active),
+      publicListRes.body.products.every((p: { active: boolean }) => p.active),
     ).toBe(true)
+
+    const unauthInactiveRes = await request(app)
+      .get('/products')
+      .query({ cooperativeId: COOP_1, includeInactive: 'true' })
+    expect(unauthInactiveRes.status).toBe(401)
+
+    const buyerInactiveRes = await request(app)
+      .get('/products')
+      .set('Authorization', `Bearer ${USER_BUYER}`)
+      .query({ cooperativeId: COOP_1, includeInactive: 'true' })
+    expect(buyerInactiveRes.status).toBe(403)
+
+    const otherCoopInactiveRes = await request(app)
+      .get('/products')
+      .set('Authorization', `Bearer ${USER_COOP_2}`)
+      .query({ cooperativeId: COOP_1, includeInactive: 'true' })
+    expect(otherCoopInactiveRes.status).toBe(403)
+
+    const ownInactiveRes = await request(app)
+      .get('/products')
+      .set('Authorization', `Bearer ${USER_COOP_1}`)
+      .query({ cooperativeId: COOP_1, includeInactive: 'true' })
+
+    expect(ownInactiveRes.status).toBe(200)
+    expect(ownInactiveRes.body.products).toHaveLength(3)
+    expect(
+      ownInactiveRes.body.products.some((p: { active: boolean }) => !p.active),
+    ).toBe(true)
+
+    const deactivateRes = await request(app)
+      .patch(`/products/${PROD_COOP_1}`)
+      .set('Authorization', `Bearer ${USER_COOP_1}`)
+      .send({ active: false })
+    expect(deactivateRes.status).toBe(200)
+    expect(deactivateRes.body.product.active).toBe(false)
+
+    const buyerAfterDeactivateRes = await request(app)
+      .get('/products')
+      .set('Authorization', `Bearer ${USER_BUYER}`)
+      .query({ cooperativeId: COOP_1 })
+    expect(buyerAfterDeactivateRes.status).toBe(200)
+    expect(buyerAfterDeactivateRes.body.products).toHaveLength(1)
+
+    const reactivateRes = await request(app)
+      .patch(`/products/${PROD_COOP_1}`)
+      .set('Authorization', `Bearer ${USER_COOP_1}`)
+      .send({ active: true })
+    expect(reactivateRes.status).toBe(200)
+    expect(reactivateRes.body.product.active).toBe(true)
   })
 
   it('POST /products and PATCH /products/:id enforce role, validation, and cooperative ownership (401/400/403/404)', async () => {
