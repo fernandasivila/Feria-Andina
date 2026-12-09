@@ -1,0 +1,191 @@
+openapi: 3.0.3
+info:
+  title: Feria Andina API
+  version: 1.0.0
+  description: API REST para gestión de catálogo, pedidos con control de stock y resumen de ventas de cooperativas textiles.
+servers:
+  - url: http://localhost:3000
+    description: Servidor local de desarrollo
+
+paths:
+  /auth/login:
+    post:
+      summary: Iniciar sesión simple por rol (RF1)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  example: rosa@quebrada.coop
+      responses:
+        "200":
+          description: Usuario autenticado correctamente
+        "400":
+          description: Email inválido o faltante
+        "404":
+          description: Usuario no encontrado
+
+  /products:
+    get:
+      summary: Listar productos (RF2)
+      parameters:
+        - in: query
+          name: cooperativeId
+          schema:
+            type: integer
+          description: Filtrar productos por cooperativa
+        - in: query
+          name: includeInactive
+          schema:
+            type: boolean
+          description: Incluir productos pausados (solo para la cooperativa dueña)
+      responses:
+        "200":
+          description: Lista de productos
+    post:
+      summary: Crear producto en la cooperativa autenticada (RF2)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, price, stock]
+              properties:
+                name:
+                  type: string
+                  example: Poncho de lana de llama
+                description:
+                  type: string
+                price:
+                  type: number
+                  example: 45000
+                stock:
+                  type: integer
+                  example: 6
+      responses:
+        "201":
+          description: Producto creado
+        "400":
+          description: Datos inválidos
+        "403":
+          description: Solo una cooperativa puede crear productos
+
+  /products/{id}:
+    patch:
+      summary: Actualizar precio, stock o estado activo de un producto propio (RF2)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                description:
+                  type: string
+                price:
+                  type: number
+                stock:
+                  type: integer
+                isActive:
+                  type: boolean
+      responses:
+        "200":
+          description: Producto actualizado
+        "400":
+          description: Datos inválidos
+        "403":
+          description: No tenés permiso para modificar productos de otra cooperativa
+        "404":
+          description: Producto no encontrado
+
+  /orders:
+    get:
+      summary: Listar pedidos (por cooperativa dueña o por comprador) (RF4)
+      responses:
+        "200":
+          description: Lista de pedidos con sus ítems
+    post:
+      summary: Crear pedido con descuento atómico de stock (RF3)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cooperativeId, items]
+              properties:
+                cooperativeId:
+                  type: integer
+                  example: 1
+                items:
+                  type: array
+                  items:
+                    type: object
+                    required: [productId, quantity]
+                    properties:
+                      productId:
+                        type: integer
+                        example: 1
+                      quantity:
+                        type: integer
+                        example: 2
+      responses:
+        "201":
+          description: Pedido confirmado y stock descontado
+        "400":
+          description: Cantidad o ítems inválidos
+        "409":
+          description: Stock insuficiente para completar el pedido
+
+  /orders/{id}/status:
+    patch:
+      summary: Avanzar estado del pedido (received -> prepared -> delivered) (RF4)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [received, prepared, delivered]
+      responses:
+        "200":
+          description: Estado actualizado
+        "400":
+          description: Transición de estado inválida
+        "403":
+          description: No tenés permiso sobre pedidos de otra cooperativa
+        "404":
+          description: Pedido no encontrado
+
+  /sales/summary:
+    get:
+      summary: Resumen de ventas por producto y por mes de la cooperativa (RF5)
+      responses:
+        "200":
+          description: Totales agrupados por producto y por mes
+        "403":
+          description: Solo disponible para cooperativas
