@@ -17,6 +17,7 @@ const PRODUCT_ID = 'c0000000-0000-4000-8000-000000000001'
 
 describe('order business rules', () => {
   it('throws 409 when requested quantity exceeds available stock', () => {
+    expect.assertions(4)
     expect(() => assertSufficientStock(6, 5)).toThrow(HttpError)
     expect(() => assertSufficientStock(6, 5)).toThrow(
       'Stock insuficiente para completar el pedido',
@@ -26,7 +27,9 @@ describe('order business rules', () => {
       assertSufficientStock(1, 0)
     } catch (error) {
       expect(error).toBeInstanceOf(HttpError)
-      expect((error as HttpError).statusCode).toBe(409)
+      if (error instanceof HttpError) {
+        expect(error.statusCode).toBe(409)
+      }
     }
   })
 

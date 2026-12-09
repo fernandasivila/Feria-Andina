@@ -53,6 +53,8 @@ const USER_COOP_1 = 'b0000000-0000-4000-8000-000000000001'
 const USER_COOP_2 = 'b0000000-0000-4000-8000-000000000002'
 const USER_BUYER = 'b0000000-0000-4000-8000-000000000003'
 const PROD_COOP_1 = 'c0000000-0000-4000-8000-000000000001'
+const PROD_COOP_1_B = 'c0000000-0000-4000-8000-000000000003'
+const PROD_COOP_1_INACTIVE = 'c0000000-0000-4000-8000-000000000004'
 const PROD_COOP_2 = 'c0000000-0000-4000-8000-000000000002'
 
 function createInitialState(): MockState {
@@ -91,6 +93,26 @@ function createInitialState(): MockState {
         stock: 5,
         active: true,
         created_at: new Date('2026-12-01T10:00:00.000Z'),
+      },
+      {
+        id: PROD_COOP_1_B,
+        cooperative_id: COOP_1,
+        name: 'Manta andina multicolor',
+        description: 'Manta de lana de oveja.',
+        price: 32000,
+        stock: 2,
+        active: true,
+        created_at: new Date('2026-12-01T10:30:00.000Z'),
+      },
+      {
+        id: PROD_COOP_1_INACTIVE,
+        cooperative_id: COOP_1,
+        name: 'Tapiz discontinuado',
+        description: 'No disponible.',
+        price: 20000,
+        stock: 3,
+        active: false,
+        created_at: new Date('2026-12-01T10:45:00.000Z'),
       },
       {
         id: PROD_COOP_2,
@@ -408,10 +430,10 @@ describe('Feria Andina API (RF1 - RF5)', () => {
     state = createInitialState()
   })
 
-  it('POST /auth/login authenticates existing user and returns 404 for unknown email', async () => {
+  it('POST /auth/login authenticates existing user, rejects missing email (400), and returns 404 for unknown email', async () => {
     const okRes = await request(app)
       .post('/auth/login')
-      .send({ email: 'rosa@manosdelaquebrada.org' })
+      .send({ email: '  ROSA@manosdelaquebrada.org  ' })
 
     expect(okRes.status).toBe(200)
     expect(okRes.body.user).toEqual({
@@ -422,6 +444,9 @@ describe('Feria Andina API (RF1 - RF5)', () => {
       cooperativeId: COOP_1,
     })
 
+    const missingEmailRes = await request(app).post('/auth/login').send({})
+    expect(missingEmailRes.status).toBe(400)
+
     const notFoundRes = await request(app)
       .post('/auth/login')
       .send({ email: 'missing@feriaandina.org' })
@@ -430,13 +455,23 @@ describe('Feria Andina API (RF1 - RF5)', () => {
     expect(notFoundRes.body).toEqual({ error: 'Usuario no encontrado' })
   })
 
-  it('supports GET /products, POST /products and enforces ownership on PATCH /products/:id', async () => {
+  it('GET /products lists only active products of the requested cooperative', async () => {
     const listRes = await request(app)
       .get('/products')
       .query({ cooperativeId: COOP_1 })
 
     expect(listRes.status).toBe(200)
-    expect(listRes.body.products).toHaveLength(1)
+    expect(listRes.body.products).toHaveLength(2)
+    expect(
+      listRes.body.products.every((p: { active: boolean }) => p.active),
+    ).toBe(true)
+  })
+
+  it('POST /products and PATCH /products/:id enforce role, validation, and cooperative ownership (401/400/403/404)', async () => {
+    const unauthRes = await request(app)
+      .post('/products')
+      .send({ name: 'Manta', price: 15000, stock: 3 })
+    expect(unauthRes.status).toBe(401)
 
     const buyerCreateRes = await request(app)
       .post('/products')
@@ -461,7 +496,7 @@ describe('Feria Andina API (RF1 - RF5)', () => {
     const createdRes = await request(app)
       .post('/products')
       .set('Authorization', `Bearer ${USER_COOP_1}`)
-      .send({ name: 'Manta andina', description: 'Lana natural', price: 32000, stock: 4 })
+      .send({ name: 'Manta tejida', description: 'Lana natural', price: 32000, stock: 4 })
 
     expect(createdRes.status).toBe(201)
     expect(createdRes.body.product.cooperativeId).toBe(COOP_1)
@@ -476,6 +511,12 @@ describe('Feria Andina API (RF1 - RF5)', () => {
       error: 'No podés modificar productos de otra cooperativa',
     })
 
+    const missingProductRes = await request(app)
+      .patch('/products/c0000000-0000-4000-8000-999999999999')
+      .set('Authorization', `Bearer ${USER_COOP_1}`)
+      .send({ stock: 10 })
+    expect(missingProductRes.status).toBe(404)
+
     const ownPatchRes = await request(app)
       .patch(`/products/${PROD_COOP_1}`)
       .set('Authorization', `Bearer ${USER_COOP_1}`)
@@ -485,20 +526,33 @@ describe('Feria Andina API (RF1 - RF5)', () => {
     expect(ownPatchRes.body.product.stock).toBe(10)
   })
 
-  it('POST /orders creates order, deducts stock, and returns 409 when stock is insufficient', async () => {
+  it('POST /orders creates order (201) with stock deduction, and rolls back on 409/400/403', async () => {
+    const coopOrderRes = await request(app)
+      .post('/orders')
+      .set('Authorization', `Bearer ${USER_COOP_1}`)
+      .send({
+        cooperativeId: COOP_1,
+        items: [{ productId: PROD_COOP_1, quantity: 1 }],
+      })
+    expect(coopOrderRes.status).toBe(403)
+
     const conflictRes = await request(app)
       .post('/orders')
       .set('Authorization', `Bearer ${USER_BUYER}`)
       .send({
         cooperativeId: COOP_1,
-        items: [{ productId: PROD_COOP_1, quantity: 99 }],
+        items: [
+          { productId: PROD_COOP_1, quantity: 2 },
+          { productId: PROD_COOP_1_B, quantity: 99 },
+        ],
       })
 
     expect(conflictRes.status).toBe(409)
     expect(conflictRes.body).toEqual({
       error: 'Stock insuficiente para completar el pedido',
     })
-    expect(state.products[0]?.stock).toBe(5)
+    expect(state.products.find((p) => p.id === PROD_COOP_1)?.stock).toBe(5)
+    expect(state.products.find((p) => p.id === PROD_COOP_1_B)?.stock).toBe(2)
 
     const crossProductRes = await request(app)
       .post('/orders')
@@ -518,23 +572,33 @@ describe('Feria Andina API (RF1 - RF5)', () => {
       .set('Authorization', `Bearer ${USER_BUYER}`)
       .send({
         cooperativeId: COOP_1,
-        items: [{ productId: PROD_COOP_1, quantity: 2 }],
+        items: [
+          { productId: PROD_COOP_1, quantity: 2 },
+          { productId: PROD_COOP_1_B, quantity: 1 },
+        ],
       })
 
     expect(createRes.status).toBe(201)
     expect(createRes.body.order.status).toBe('received')
-    expect(createRes.body.order.total).toBe(90000)
-    expect(createRes.body.order.items).toHaveLength(1)
-    expect(state.products[0]?.stock).toBe(3)
+    expect(createRes.body.order.total).toBe(122000)
+    expect(createRes.body.order.items).toHaveLength(2)
+    expect(state.products.find((p) => p.id === PROD_COOP_1)?.stock).toBe(3)
+    expect(state.products.find((p) => p.id === PROD_COOP_1_B)?.stock).toBe(1)
   })
 
   it('handles GET /orders, PATCH /orders/:id/status transitions, and GET /sales/summary', async () => {
+    const unauthOrdersRes = await request(app).get('/orders')
+    expect(unauthOrdersRes.status).toBe(401)
+
     const createRes = await request(app)
       .post('/orders')
       .set('Authorization', `Bearer ${USER_BUYER}`)
       .send({
         cooperativeId: COOP_1,
-        items: [{ productId: PROD_COOP_1, quantity: 2 }],
+        items: [
+          { productId: PROD_COOP_1, quantity: 2 },
+          { productId: PROD_COOP_1_B, quantity: 1 },
+        ],
       })
 
     const orderId = createRes.body.order.id as string
@@ -545,6 +609,13 @@ describe('Feria Andina API (RF1 - RF5)', () => {
 
     expect(buyerOrdersRes.status).toBe(200)
     expect(buyerOrdersRes.body.orders).toHaveLength(1)
+
+    const ownerOrdersRes = await request(app)
+      .get('/orders')
+      .set('Authorization', `Bearer ${USER_COOP_1}`)
+
+    expect(ownerOrdersRes.status).toBe(200)
+    expect(ownerOrdersRes.body.orders).toHaveLength(1)
 
     const otherCoopOrdersRes = await request(app)
       .get('/orders')
@@ -608,12 +679,18 @@ describe('Feria Andina API (RF1 - RF5)', () => {
           unitsSold: 2,
           revenue: 90000,
         },
+        {
+          productId: PROD_COOP_1_B,
+          productName: 'Manta andina multicolor',
+          unitsSold: 1,
+          revenue: 32000,
+        },
       ],
       byMonth: [
         {
           month: '2026-12',
           ordersCount: 1,
-          revenue: 90000,
+          revenue: 122000,
         },
       ],
     })
