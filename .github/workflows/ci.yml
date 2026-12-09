@@ -2,9 +2,9 @@ name: CI - Feria Andina
 
 on:
   push:
-    branches: [main]
+    branches: [master]
   pull_request:
-    branches: [main]
+    branches: [master]
 
 jobs:
   api-lint-and-test:
