@@ -1,40 +1,47 @@
-# Cheatsheet de Desarrollo con IA · Feria Andina
+# Cheatsheet de Feria Andina
 
-## 1. Convenciones clave del repositorio (`AGENTS.md`)
-- **Idioma:** Código, variables, tipos, rutas HTTP y columnas SQL en **inglés**; interfaz de usuario, labels y mensajes de error en **español**.
-- **TypeScript:** Modo estricto (`strict: true`), prohibido el uso de `any`.
-- **Seguridad y negocio:** Consultas SQL parametrizadas (`$1, $2...`), aislamiento por `cooperative_id` (`403 Forbidden`) y validación atómica de stock en transacción (`409 Conflict`).
-- **Commits:** Conventional Commits en español (`feat: ...`, `test: ...`, `docs: ...`).
+## 1. Los 5 prompts / skills más usados en el proyecto
+1. **Crear endpoint con reglas del repo:**
+   `Aplicando AGENTS.md, docs/api-pedidos.md y .agents/skills/nuevo-endpoint/SKILL.md, implementá [MÉTODO /ruta] con consultas parametrizadas, mensajes en español y sin any.`
+2. **Diagnosticar error con test reproductor:**
+   `Aplicando .agents/skills/debug-error/SKILL.md, analizá este error: [pegar traza]. Indicá la causa raíz, escribí un test en Vitest que lo reproduzca y aplicá el fix mínimo.`
+3. **Refactorizar vista mobile-first sin romper contratos:**
+   `Aplicando .agents/skills/refactor-seguro/SKILL.md, ajustá [componente] en /web/src/ manteniendo textos en español, tipos estrictos y lectura cómoda en 375px.`
+4. **Generar casos borde antes de escribir tests:**
+   `Listá los casos borde de [regla de negocio o endpoint]: permisos cruzados, datos inválidos y límites de stock. No escribas código todavía.`
+5. **Auditar consistencia entre código y documentación:**
+   `Compará docs/openapi.yaml con las rutas reales de api/src/routes/ y listá cualquier diferencia en métodos, parámetros o códigos HTTP.`
 
 ---
 
-## 2. Comandos esenciales del monorepo
-
+## 2. Comandos del proyecto (`npm` y base de datos)
 | Carpeta | Acción | Comando |
 |---|---|---|
+| `/` (raíz) | Cargar esquema y datos iniciales | `psql "$DATABASE_URL" -f api/src/db/schema.sql && psql "$DATABASE_URL" -f api/src/db/seed.sql` |
 | `/api` | Levantar servidor en desarrollo | `npm run dev` |
-| `/api` | Verificar tipos TypeScript | `npm run lint` |
-| `/api` | Ejecutar tests (Vitest + Supertest) | `npm test` |
-| `/api` | Cargar esquema y datos iniciales | `psql feria_andina -f src/db/schema.sql && psql feria_andina -f src/db/seed.sql` |
+| `/api` | Verificar tipos TypeScript (`lint`) | `npm run lint` |
+| `/api` | Correr tests (Vitest + Supertest) | `npm test` |
 | `/web` | Levantar frontend mobile-first | `npm run dev` |
-| `/web` | Compilar y verificar tipos | `npm run build` |
+| `/web` | Compilar y validar tipos | `npm run build` |
 
 ---
 
-## 3. Prompts efectivos usados en Antigravity
-
-- **Crear un endpoint con reglas del proyecto:**
-  > Aplicando `AGENTS.md`, `docs/api-pedidos.md` y `.agents/skills/nuevo-endpoint/SKILL.md`, implementá `[MÉTODO /ruta]` en `/api/src/` con validación de entrada, consultas parametrizadas, mensajes en español y sin `any`.
-
-- **Diagnosticar y corregir un error con test:**
-  > Aplicando `.agents/skills/debug-error/SKILL.md`, analizá este error: `[pegar error]`. Indicá causa probable, escribí un test en Vitest que lo reproduzca y aplicá el fix mínimo.
-
-- **Refactorizar o ajustar UI mobile-first:**
-  > Aplicando `.agents/skills/refactor-seguro/SKILL.md`, ajustá `[componente]` en `/web/src/` manteniendo textos en español, tipos estrictos sin `any` y diseño legible en pantalla de 375px.
+## 3. Reglas clave de `AGENTS.md`
+- **Idioma:** Código, variables, tipos, rutas HTTP y columnas SQL en **inglés**; interfaz, labels y mensajes de error en **español**.
+- **TypeScript estricto:** Prohibido usar `any`; validar tipos con `npm run lint` y `npm run build` antes de commitear.
+- **Seguridad y negocio:** SQL parametrizado (`$1, $2...`), aislamiento por `cooperative_id` (`403 Forbidden`) y descuento atómico de stock en transacción (`409 Conflict`).
+- **Git:** Commits en español siguiendo Conventional Commits (`feat:`, `fix:`, `test:`, `ci:`, `docs:`) sobre `master`.
 
 ---
 
-## 4. Errores frecuentes y cómo evitarlos
-- **Mezcla de idiomas o uso de `any`:** Referenciar siempre `AGENTS.md` al iniciar un prompt nuevo y correr `npm run lint` antes de commitear.
-- **Stock negativo por pedidos simultáneos:** Nunca validar stock con un `SELECT` suelto; encerrar lectura, descuento e inserción del pedido en una transacción SQL.
-- **Productos inactivos imposibles de reactivar:** Filtrar `is_active = true` solo para compradores; devolver todos los productos cuando consulta la cooperativa dueña.
+## 4. Errores típicos de la IA en este proyecto y cómo detectarlos
+- **Validar stock fuera de transacción SQL:** Revisar siempre que `POST /orders` use `BEGIN / COMMIT / ROLLBACK` y probar con el test de stock insuficiente (`409`).
+- **Ocultar productos pausados a la cooperativa dueña:** Verificar en `GET /products` que `is_active = false` se filtre solo para compradores.
+- **Mezclar español/inglés o colar `any`:** Ejecutar `npm run lint` en `/api` y `npm run build` en `/web` antes de cada `git push`.
+
+---
+
+## 5. Cuándo NO conviene usar la IA
+- **Definir prioridades o inventar alcance:** La IA tiende a agregar funcionalidades fuera del MVP (pagos, envíos, notificaciones) que el cliente no pidió.
+- **Configuración específica de entorno local o ramas:** En ajustes puntuales de credenciales `.env`, puertos locales o nombres de rama (`master`), es más rápido editar directamente que iterar prompts.
+- **Dar por válida una regla crítica sin test:** Nunca confiar en la primera salida para permisos (`403`) o integridad de stock (`409`) sin correr tests reales contra PostgreSQL.

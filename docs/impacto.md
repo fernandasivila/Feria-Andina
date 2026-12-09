@@ -1,23 +1,24 @@
 # Medición de Impacto de IA · Feria Andina
 
-## Metodología de medición
-Se midieron **5 tareas reales** del desarrollo de Feria Andina ejecutadas con **Antigravity** (adoptado como herramienta principal tras la comparativa inicial de M1 con GitHub Copilot en `docs/comparativa-m1.md`). Para cada tarea se registró el tiempo estimado manual frente al tiempo con IA, la calidad de la primera salida, el retrabajo necesario y una conclusión práctica.
+## Medición por tarea
+
+| Tarea | Estimado sin IA | Real con IA | Errores encontrados | Retrabajo | ¿Valió la pena? |
+|---|---|---|---|---|---|
+| 1. Esquema SQL (`schema.sql`), datos iniciales (`seed.sql`) y contrato de API (`docs/api-pedidos.md`, `docs/openapi.yaml`) | 1 h 30 min | 35 min | 1 (faltaba restricción de integridad en ítems al eliminar/referenciar pedidos) | 1 ajuste menor | Sí |
+| 2. Endpoints de acceso (`RF1`), catálogo/stock (`RF2`) y pedidos con stock atómico (`RF3`) | 3 h 30 min | 1 h 45 min | 2 (validación de stock fuera de transacción y filtro de pausados aplicado también a la cooperativa dueña) | 2 correcciones | Sí |
+| 3. Transición lineal de estados (`RF4`) y panel de ventas por producto y por mes (`RF5`) | 2 h 30 min | 1 h 30 min | 2 (permitía saltar estados no consecutivos y no contemplaba respuesta vacía limpia sin ventas) | 2 correcciones | Sí |
+| 4. Suite de tests unitarios e integración con Vitest + Supertest | 2 h 30 min | 1 h 10 min | 1 (interferencia entre datos de prueba y estado inicial de la base) | 1 ajuste en setup de tests | Sí |
+| 5. Vistas mobile-first en React + TypeScript (`/web`) para comprador y cooperativa | 4 h | 2 h | 2 (faltaba mostrar productos pausados para reactivar en cooperativa y refinar feedback visual ante `409 Conflict`) | 2 ajustes de UI | Sí |
+| 6. Pipeline de CI en GitHub Actions (`.github/workflows/ci.yml`) en `master` | 1 h | 1 h 15 min | 2 (error de caché por ausencia de `package-lock.json` y rama apuntando inicialmente a `main`) | 2 iteraciones | Dudoso |
 
 ---
 
-## Tabla comparativa de tareas medidas
+## Resumen de impacto
 
-| # | Tarea | Herramienta y contexto usado | Tiempo estimado manual | Tiempo con IA (incl. revisión) | Calidad 1ra salida | Retrabajo / correcciones | Resultado |
-|---|---|---|---|---|---|---|---|
-| 1 | Implementación y tests unitarios de `calcularTotal` (M1) | Antigravity + `AGENTS.md` | ~35 min | 10 min | Alta (9/10) | Ajuste menor de mensajes de error a español | **Ahorro ~71%** |
-| 2 | Creación de esquema SQL (`schema.sql`), datos (`seed.sql`) y pool PostgreSQL | Antigravity + `docs/api-pedidos.md` + `AGENTS.md` | ~60 min | 15 min | Alta (8.5/10) | Verificación de índices, `ON DELETE RESTRICT` y tipos numéricos | **Ahorro ~75%** |
-| 3 | Implementación de endpoints RF1–RF5 (`products`, `orders`, `sales/summary`) | Antigravity + `.agents/skills/nuevo-endpoint` + `docs/api-pedidos.md` | ~180 min | 45 min | Media-Alta (8/10) | Se reforzó la transacción SQL para stock (`409`) y el filtro de productos inactivos para cooperativas | **Ahorro ~75%** |
-| 4 | Suite de tests de negocio e integración (`Vitest` + `Supertest`) | Antigravity + `/api/src/` + `AGENTS.md` | ~90 min | 25 min | Alta (8.5/10) | Ajuste en limpieza/aislamiento de datos entre tests para preservar `seed.sql` | **Ahorro ~72%** |
-| 5 | Vistas mobile-first en React + TypeScript (`/web`) para comprador y cooperativa | Antigravity + `docs/api-pedidos.md` + `AGENTS.md` | ~210 min | 55 min | Media-Alta (8/10) | Se agregó reactivación de productos pausados y manejo explícito del error `409` en carrito | **Ahorro ~74%** |
+- **Tiempo total estimado sin IA:** 15 h
+- **Tiempo total real con IA (incluyendo revisión y pruebas):** 8 h 35 min
+- **Ahorro neto aproximado:** ~6 h 25 min (~42 % menos de tiempo en un proyecto individual)
 
----
-
-## Síntesis y conclusiones
-- **Reducción global de tiempo:** En las 5 tareas medidas se pasó de ~9,5 horas estimadas de desarrollo manual a ~2,5 horas efectivas con Antigravity (incluyendo revisión, pruebas y correcciones), logrando un **ahorro promedio superior al 70%**.
-- **Impacto de `AGENTS.md` y `.agents/skills/`:** Las tareas ejecutadas después de definir `AGENTS.md`, `docs/api-pedidos.md` y las skills en `.agents/skills/` redujeron drásticamente los errores de idioma (mezcla español/inglés) y evitaron el uso de `any` en TypeScript.
-- **Dónde fue indispensable la supervisión humana:** En la validación de reglas críticas del negocio —aislamiento estricto entre cooperativas (`403`), atomicidad del descuento de stock (`409`) y visibilidad de productos pausados para su reactivación— la revisión manual permitió detectar casos borde que la primera generación no cubría.
+### Lectura honesta del resultado
+- **Dónde rindió más:** En acelerar el andamiaje de rutas Express, tipos estrictos de TypeScript (sin `any`), vistas mobile-first en `/web` y estructura base de tests de integración, permitiendo que una sola persona cubriera todo el MVP (`RF1`–`RF5`) en pocos días.
+- **Dónde hubo más fricción:** En reglas de negocio críticas (transacciones SQL atómicas, permisos por cooperativa, transiciones de estado) y en la configuración del entorno de CI en `master`, donde la primera propuesta requirió revisión manual y pruebas reales antes de darla por válida.
